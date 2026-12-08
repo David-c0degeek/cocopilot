@@ -2463,6 +2463,30 @@ esac
             $models[0].Id | Should -Be "stub-model"
         }
 
+        It "runs the first node on PATH when more Node.js installs are on PATH" -Tag Slow {
+            if (-not $script:nodeForTests) { Set-ItResult -Skipped -Because "Node.js is not on PATH" }
+            $secondNodeDirectory = Join-Path $TestDrive "second-node"
+            New-Item -ItemType Directory -Force -Path $secondNodeDirectory | Out-Null
+            # Never run: the first node on PATH must win, so an empty file is enough.
+            New-Item -ItemType File -Path (Join-Path $secondNodeDirectory "node.exe") | Out-Null
+            $sdk = New-StubCopilotSdk -Name "sdk-two-nodes" -ListModelsBody (
+                'return [{ id: "two-nodes-model", name: "Two Nodes", capabilities: { supports: {}, limits: { max_context_window_tokens: 1000 } } }];')
+            Mock Find-CocopilotSdkPath { $sdk }
+            $savedPath = $env:PATH
+            try {
+                $env:PATH = (Split-Path -Parent $script:nodeForTests.Source) + [System.IO.Path]::PathSeparator +
+                    $secondNodeDirectory + [System.IO.Path]::PathSeparator + $savedPath
+                @(Get-Command node -CommandType Application).Count | Should -BeGreaterThan 1
+
+                $models = @(Invoke-CocopilotSdkModelQuery -CopilotCommand "copilot-test")
+            } finally {
+                $env:PATH = $savedPath
+            }
+
+            $models.Count | Should -Be 1
+            $models[0].Id | Should -Be "two-nodes-model"
+        }
+
         It "uses the runtime options of an SDK that offers forSpawnedStdio" -Tag Slow {
             if (-not $script:nodeForTests) { Set-ItResult -Skipped -Because "Node.js is not on PATH" }
             $sdk = New-StubCopilotSdk -Name "sdk-spawned-stdio" `
@@ -4885,7 +4909,12 @@ Describe "init-mailbox.ps1 -MigrateLegacy staging safety" {
         $legacy = New-InRepoMailbox $t
         $pairDir = Get-TestMailboxDir $t
         $legacyBefore = Get-TreeText -Path $legacy
-        Mock Write-MailboxJson -ParameterFilter { $Path -like "*\target.json" } { throw "injected failure" }
+        # A default mock that passes other calls on to the real function:
+        # Pester 6 no longer falls back to the real command when a filter misses.
+        Mock Write-MailboxJson {
+            if ($Path -like "*\target.json") { throw "injected failure" }
+            & (Get-Command Write-MailboxJson -CommandType Function) @PesterBoundParameters
+        }
 
         { & $script:initScript -RepoPath $t -MigrateLegacy -AgentsStopped -QuiescenceSeconds 0 *>$null } | Should -Throw "*injected failure*"
 

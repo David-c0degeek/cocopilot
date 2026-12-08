@@ -269,7 +269,8 @@ function Invoke-CocopilotSdkModelQuery {
         [ValidateRange(1, 3600)][int]$TimeoutSeconds = 60
     )
 
-    $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue
+    # The first match is the node that PATH runs; more installs return more matches.
+    $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $node) {
         throw "Node.js is not on PATH, so the bundled Copilot SDK cannot be queried."
     }
