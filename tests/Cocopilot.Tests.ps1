@@ -2845,6 +2845,81 @@ Describe "install.ps1 + profile snippet" {
         @(Get-ChildItem -LiteralPath $stubRoot -Filter "ran-*.txt").Name | Should -BeNullOrEmpty
     }
 
+    It "cocopilot forwards parameters without a command to cocopilot-start, keeping switches and values apart" {
+        $calls = & {
+            . $script:snippetPath
+            $script:launcherCalls = [System.Collections.Generic.List[string]]::new()
+            function cocopilot-start {
+                [CmdletBinding()]
+                param([string]$RepoPath = "cwd", [Alias("Name")][string]$SessionName, [switch]$AllowNonGit, [string]$Transport)
+                $script:launcherCalls.Add("Repo=$RepoPath Name=$SessionName NonGit=$AllowNonGit Transport=$Transport")
+            }
+            cocopilot -AllowNonGit
+            cocopilot -AllowNonGit C:\elsewhere -Name "two words"
+            cocopilot -AllowNonGit:$false -Transport mailbox
+            cocopilot start -RepoPath C:\target
+            $script:launcherCalls
+        }
+
+        $calls | Should -Be @(
+            "Repo=cwd Name= NonGit=True Transport="
+            "Repo=C:\elsewhere Name=two words NonGit=True Transport="
+            "Repo=cwd Name= NonGit=False Transport=mailbox"
+            "Repo=C:\target Name= NonGit=False Transport="
+        )
+    }
+
+    It "cocopilot followed by a command name runs that cocopilot command and rejects an unknown name" {
+        $stubRoot = New-StubCocopilotRoot "launcher-dispatch-root"
+        & {
+            . $script:snippetPath
+            $script:CocopilotRoot = $stubRoot
+            cocopilot cleanup -List
+            { cocopilot clean } | Should -Throw "*Unknown cocopilot command 'clean'*"
+        } *>$null
+        @(Get-ChildItem -LiteralPath $stubRoot -Filter "ran-*.txt").Name | Should -Be @("ran-cleanup-mailbox.ps1.txt")
+    }
+
+    It "cocopilot without arguments opens the menu and runs the chosen command with the typed parameters" {
+        $stubRoot = New-StubCocopilotRoot "launcher-menu-root"
+        $script:menuAnswers = [System.Collections.Generic.Queue[string]]::new([string[]]@("4", "-List"))
+        Mock Read-Host { $script:menuAnswers.Dequeue() }
+        function Add-CocopilotLauncherHistory { param([string]$CommandLine) }
+        Mock Add-CocopilotLauncherHistory
+        $shown = & {
+            . $script:snippetPath
+            $script:CocopilotRoot = $stubRoot
+            cocopilot
+        } 6>&1 | Out-String
+
+        $shown | Should -Match "4\) cleanup"
+        $shown | Should -Match "-RepoPath <String>"
+        $shown | Should -Match "-WhatIf"
+        $shown | Should -Match ([regex]::Escape("> cocopilot-cleanup -List"))
+        Should -Invoke Add-CocopilotLauncherHistory -Times 1 -Exactly -ParameterFilter { $CommandLine -eq "cocopilot-cleanup -List" }
+        @(Get-ChildItem -LiteralPath $stubRoot -Filter "ran-*.txt").Name | Should -Be @("ran-cleanup-mailbox.ps1.txt")
+    }
+
+    It "the cocopilot menu shows allowed values and the user's own defaults, and runs nothing when the parameters do not parse" {
+        $stubRoot = New-StubCocopilotRoot "launcher-menu-quit-root"
+        $script:menuAnswers = [System.Collections.Generic.Queue[string]]::new([string[]]@("start", "-NotClosed '"))
+        Mock Read-Host { $script:menuAnswers.Dequeue() }
+        function Add-CocopilotLauncherHistory { param([string]$CommandLine) }
+        Mock Add-CocopilotLauncherHistory
+        $shown = & {
+            . $script:snippetPath
+            $script:CocopilotRoot = $stubRoot
+            $PSDefaultParameterValues = @{ "cocopilot-start:Transport" = "direct" }
+            cocopilot
+        } 6>&1 | Out-String
+
+        $shown | Should -Match ([regex]::Escape("-Transport <mailbox|direct>   (your default: direct)"))
+        $shown | Should -Match ([regex]::Escape("-SessionName <String>   (alias: -Name)"))
+        $shown | Should -Match "Nothing was run"
+        Should -Invoke Add-CocopilotLauncherHistory -Times 0 -Exactly
+        @(Get-ChildItem -LiteralPath $stubRoot -Filter "ran-*.txt").Name | Should -BeNullOrEmpty
+    }
+
     It "previews with cocopilot-cleanup -WhatIf and keeps the mailbox" -Tag Slow {
         $t = New-FakeTarget "cleanup-wrapper-whatif"
         & $script:initScript -RepoPath $t *>$null
