@@ -960,12 +960,12 @@ Describe "handoff.ps1 and handoff baselines" {
         $offerOutput | Should -Match "(?m)^HANDOFF_OFFER\r?$"
         $offerOutput | Should -Match "(?m)^epoch: 1\r?$"
 
-        $acceptOutput = Invoke-Handoff -RepoPath $t -Role agent-b -Action Accept -Epoch 1 -OwnerModel "gpt-6.1-sol"
+        $acceptOutput = Invoke-Handoff -RepoPath $t -Role agent-b -Action Accept -Epoch 1 -OwnerModel "gpt-6.2-sol"
         $accepted = Get-RecordText -RepoPath $t | ConvertFrom-Json
         $accepted.state | Should -Be "active"
         $accepted.epoch | Should -Be 2
         $accepted.owner | Should -Be "agent-b"
-        $accepted.owner_model | Should -Be "gpt-6.1-sol"
+        $accepted.owner_model | Should -Be "gpt-6.2-sol"
         $accepted.from | Should -BeNullOrEmpty
         @($accepted.dirty_manifest).Count | Should -Be 0
         $accepted.baseline.id | Should -Not -Be $oldBaselineId
@@ -2173,24 +2173,24 @@ Describe "_models.ps1 helpers" {
         $completion = @'
 case "$prev" in
   --model)
-    COMPREPLY=( $(compgen -W 'auto claude-sonnet-5 gpt-6.1-sol' -- "$cur") )
+    COMPREPLY=( $(compgen -W 'auto claude-sonnet-5 gpt-6.2-sol' -- "$cur") )
     return 0
     ;;
 esac
 '@
         $models = @(ConvertFrom-CocopilotCompletionModels -CompletionText $completion)
-        $models | Should -Be @("auto", "claude-sonnet-5", "gpt-6.1-sol")
+        $models | Should -Be @("auto", "claude-sonnet-5", "gpt-6.2-sol")
     }
 
     It "parses double-quoted model choices from Copilot's bash completion" {
         $completion = @'
                 --model)
-                    COMPREPLY=($(compgen -W "auto claude-opus-5.5 gpt-6.1-sol" -- "${cur}"))
+                    COMPREPLY=($(compgen -W "auto claude-opus-5.5 gpt-6.2-sol" -- "${cur}"))
                     return 0
                     ;;
 '@
         $models = @(ConvertFrom-CocopilotCompletionModels -CompletionText $completion)
-        $models | Should -Be @("auto", "claude-opus-5.5", "gpt-6.1-sol")
+        $models | Should -Be @("auto", "claude-opus-5.5", "gpt-6.2-sol")
     }
 
     It "maps live model metadata to supported effort and context settings" {
@@ -2379,10 +2379,10 @@ esac
 
     It "builds the typed Copilot argument array in launch order" {
         $arguments = New-CocopilotAgentArguments `
-            -Model "gpt-6.1-sol" -Effort "max" -Context "long_context"
+            -Model "gpt-6.2-sol" -Effort "max" -Context "long_context"
 
         $arguments | Should -Be @(
-            "--model", "gpt-6.1-sol",
+            "--model", "gpt-6.2-sol",
             "--effort", "max",
             "--context", "long_context",
             "--autopilot",
@@ -2623,20 +2623,20 @@ Describe "install.ps1 + profile snippet" {
         $arguments | Should -Be @(
             "--model|claude-opus-5.5|--effort|medium|--context|long_context|--autopilot|--allow-all|extra-argument"
             "--model|gpt-5.6-terra|--effort|medium|--context|long_context|--autopilot|--allow-all|extra-argument"
-            "--model|gpt-6.1-sol|--effort|medium|--context|long_context|--autopilot|--allow-all|extra-argument"
+            "--model|gpt-6.2-sol|--effort|medium|--context|long_context|--autopilot|--allow-all|extra-argument"
         )
     }
 
-    It "suggests GPT-6.1 Sol for agent-b when both Sol versions are available" -Tag Slow {
+    It "suggests GPT-6.2 Sol for agent-b when both Sol versions are available" -Tag Slow {
         $t = New-FakeTarget "start-default-sol-model"
         & $script:initScript -RepoPath $t *>$null
         Mock Get-CocopilotModelCatalog {
             @(
                 ConvertTo-CocopilotModelDescriptor `
-                    -Model ([pscustomobject]@{ id = "gpt-6-sol"; name = "GPT-6 Sol" }) `
+                    -Model ([pscustomobject]@{ id = "gpt-6.1-sol"; name = "GPT-6.1 Sol" }) `
                     -Source cli-completion
                 ConvertTo-CocopilotModelDescriptor `
-                    -Model ([pscustomobject]@{ id = "gpt-6.1-sol"; name = "GPT-6.1 Sol" }) `
+                    -Model ([pscustomobject]@{ id = "gpt-6.2-sol"; name = "GPT-6.2 Sol" }) `
                     -Source cli-completion
             )
         }
@@ -2657,7 +2657,7 @@ Describe "install.ps1 + profile snippet" {
         Should -Invoke Start-Process -Times 2 -Exactly
         Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
             $invocation = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($ArgumentList[2]))
-            $invocation -match [regex]::Escape("'--model' 'gpt-6.1-sol' '--effort' 'max' '--context' 'long_context' '--autopilot' '--allow-all'")
+            $invocation -match [regex]::Escape("'--model' 'gpt-6.2-sol' '--effort' 'max' '--context' 'long_context' '--autopilot' '--allow-all'")
         }
     }
 
@@ -2673,7 +2673,7 @@ Describe "install.ps1 + profile snippet" {
             -AgentAModel "claude-sonnet-5" `
             -AgentAEffort "high" `
             -AgentAContext "default" `
-            -AgentBModel "gpt-6.1-sol" `
+            -AgentBModel "gpt-6.2-sol" `
             -AgentBEffort "max" `
             -AgentBContext "long_context" `
             -ShellExe "pwsh" `
@@ -2686,7 +2686,7 @@ Describe "install.ps1 + profile snippet" {
         }
         Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
             $invocation = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($ArgumentList[2]))
-            $invocation -match [regex]::Escape("'--model' 'gpt-6.1-sol' '--effort' 'max' '--context' 'long_context' '--autopilot' '--allow-all'")
+            $invocation -match [regex]::Escape("'--model' 'gpt-6.2-sol' '--effort' 'max' '--context' 'long_context' '--autopilot' '--allow-all'")
         }
     }
 
@@ -2720,7 +2720,7 @@ Describe "install.ps1 + profile snippet" {
     It "rejects mixing a typed model with the expert raw argument override" {
         $t = New-FakeTarget "start-mixed-model-input"
         {
-            & $script:startScript -RepoPath $t -AgentAArgs @() -AgentAModel "gpt-6.1-sol" *>$null
+            & $script:startScript -RepoPath $t -AgentAArgs @() -AgentAModel "gpt-6.2-sol" *>$null
         } | Should -Throw "*-AgentAArgs cannot be combined*"
     }
 

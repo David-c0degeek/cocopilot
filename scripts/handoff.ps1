@@ -52,7 +52,7 @@
     & .\scripts\handoff.ps1 -RepoPath C:\Repos\your-project -Role agent-a -Action Offer
 
 .EXAMPLE
-    & .\scripts\handoff.ps1 -RepoPath C:\Repos\your-project -Role agent-b -Action Accept -Epoch 3 -OwnerModel gpt-6.1-sol
+    & .\scripts\handoff.ps1 -RepoPath C:\Repos\your-project -Role agent-b -Action Accept -Epoch 3 -OwnerModel gpt-6.2-sol
 #>
 param(
     [Parameter(Mandatory)][string]$RepoPath,
